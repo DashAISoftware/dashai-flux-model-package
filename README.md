@@ -51,26 +51,26 @@ Each component has its own schema with the defaults of its model card. The promp
 | Name | Type | Default | Allowed range or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | `num_inference_steps` | integer | 50 | 1 to 100 | Number of denoising steps. More steps refine the image but take longer. |
-| `guidance_scale` | number | 3.5 | 0 to 20 | How strongly the image follows the prompt. |
-| `width` | integer | 1024 | 256 to 2048, multiple of 16 | Width of the generated image in pixels. |
-| `height` | integer | 1024 | 256 to 2048, multiple of 16 | Height of the generated image in pixels. |
+| `guidance_scale` | float | 3.5 | 0 to 20 | How strongly the image follows the prompt. |
+| `width` | integer | 1024 | 256 to 2048, multiple of 16 | Width of the generated image in pixels, a multiple of 16. |
+| `height` | integer | 1024 | 256 to 2048, multiple of 16 | Height of the generated image in pixels, a multiple of 16. |
 | `num_images_per_prompt` | integer | 1 | 1 to 4 | Number of images generated for each prompt. |
 | `seed` | integer | -1 | any integer | Seed for reproducible images. A negative value draws a new seed on every run. |
-| `device` | string | first detected GPU, else CPU | CPU or a detected GPU | Device the model runs on. A GPU is much faster than the CPU. |
-| `gpu_memory_mode` | string | `auto` | `auto`, `full`, `model`, `sequential` | How much of the model is kept on the GPU; `auto` picks the fastest option that fits in free VRAM. |
+| `device` | choice | first detected GPU, else CPU | `CPU` or a detected GPU | Device the model runs on. |
+| `gpu_memory_mode` | choice | `auto` | `auto`, `full`, `model`, `sequential` | How much of the model is kept on the GPU. |
 
 ### FLUX.1 [schnell] (`Flux1Schnell`)
 
 | Name | Type | Default | Allowed range or choices | Meaning |
 | --- | --- | --- | --- | --- |
 | `num_inference_steps` | integer | 4 | 1 to 100 | Number of denoising steps. More steps refine the image but take longer. |
-| `guidance_scale` | number | 0.0 | 0 to 20 | How strongly the image follows the prompt. |
-| `width` | integer | 1024 | 256 to 2048, multiple of 16 | Width of the generated image in pixels. |
-| `height` | integer | 1024 | 256 to 2048, multiple of 16 | Height of the generated image in pixels. |
+| `guidance_scale` | float | 0 | 0 to 20 | How strongly the image follows the prompt. |
+| `width` | integer | 1024 | 256 to 2048, multiple of 16 | Width of the generated image in pixels, a multiple of 16. |
+| `height` | integer | 1024 | 256 to 2048, multiple of 16 | Height of the generated image in pixels, a multiple of 16. |
 | `num_images_per_prompt` | integer | 1 | 1 to 4 | Number of images generated for each prompt. |
 | `seed` | integer | -1 | any integer | Seed for reproducible images. A negative value draws a new seed on every run. |
-| `device` | string | first detected GPU, else CPU | CPU or a detected GPU | Device the model runs on. A GPU is much faster than the CPU. |
-| `gpu_memory_mode` | string | `auto` | `auto`, `full`, `model`, `sequential` | How much of the model is kept on the GPU; `auto` picks the fastest option that fits in free VRAM. |
+| `device` | choice | first detected GPU, else CPU | `CPU` or a detected GPU | Device the model runs on. |
+| `gpu_memory_mode` | choice | `auto` | `auto`, `full`, `model`, `sequential` | How much of the model is kept on the GPU. |
 
 ## Upgrading from 0.0.x
 
