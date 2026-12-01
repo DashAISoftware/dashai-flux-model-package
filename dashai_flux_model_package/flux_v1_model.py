@@ -1,5 +1,7 @@
 from typing import Any, List, Optional
 
+from kink import di
+
 from DashAI.back.core.schema_fields import (
     enum_field,
     float_field,
@@ -11,6 +13,7 @@ from DashAI.back.core.schema_fields.base_schema import BaseSchema
 from DashAI.back.dependencies.downloads.downloadable import (
     HFDownloadableMixin,
     HFPretrainedDownloadMixin,
+    ProgressReporter,
 )
 from DashAI.back.models.text_to_image_generation_model import (
     TextToImageGenerationTaskModel,
@@ -20,12 +23,6 @@ from DashAI.back.models.utils import DEVICE_ENUM, DEVICE_PLACEHOLDER, DEVICE_TO_
 
 class FluxV1Schema(BaseSchema):
     """Schema for Flux v1 model."""
-
-    huggingface_key: schema_field(
-        string_field(),
-        placeholder="",
-        description="Hugging Face API key for private models.",
-    )
 
     negative_prompt: Optional[
         schema_field(
@@ -90,6 +87,7 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
     """Shared FLUX.1 text to image logic; each subclass fixes one checkpoint."""
 
     SCHEMA = FluxV1Schema
+    REQUIRED_CREDENTIALS = ["HuggingFaceCredential"]
     HF_IGNORE_PATTERNS = [
         *HFDownloadableMixin.HF_IGNORE_PATTERNS,
         "flux1-*.safetensors",
@@ -97,6 +95,25 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         "*.jpg",
         "*.jpeg",
     ]
+
+    @classmethod
+    def apply_credentials(cls) -> None:
+        """Push every required credential into its SDK."""
+        registry = di["component_registry"]
+        for name in cls.REQUIRED_CREDENTIALS:
+            registry[name]["class"]().apply()
+
+    @classmethod
+    def download(cls, report: Optional[ProgressReporter] = None) -> None:
+        """Apply the Hugging Face credential, then download the checkpoint.
+
+        Parameters
+        ----------
+        report : ProgressReporter, optional
+            Progress callback forwarded to the mixin.
+        """
+        cls.apply_credentials()
+        super().download(report)
 
     def __init__(self, **kwargs: Any) -> None:
         """Load the pipeline from the component folder or the Hub.
@@ -108,22 +125,15 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         """
         import torch
         from diffusers import DiffusionPipeline
-        from huggingface_hub import login
 
         kwargs = self.validate_and_transform(kwargs)
         device_index = DEVICE_TO_IDX.get(kwargs["device"], -1)
         self.device = f"cuda:{device_index}" if device_index >= 0 else "cpu"
-
-        if kwargs.get("huggingface_key"):
-            try:
-                login(token=kwargs["huggingface_key"])
-            except Exception as e:
-                raise ValueError(
-                    "Failed to login to Hugging Face. Please check your API key."
-                ) from e
-
+        source = self._pretrained_source(None)
+        if source == self.MODEL_NAME:
+            self.apply_credentials()
         self.model = DiffusionPipeline.from_pretrained(
-            self._pretrained_source(None), torch_dtype=torch.float32
+            source, torch_dtype=torch.float32
         ).to(self.device)
 
         self.negative_prompt = kwargs.get("negative_prompt")
