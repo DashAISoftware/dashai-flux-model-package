@@ -15,6 +15,9 @@ dependencies = [
     "torch>=2.6",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
 [project.entry-points.'dashai.plugins']
 Flux1Dev = "dashai_flux_model_package.flux_v1_model:Flux1Dev"
 Flux1Schnell = "dashai_flux_model_package.flux_v1_model:Flux1Schnell"
@@ -22,6 +25,9 @@ Flux1Schnell = "dashai_flux_model_package.flux_v1_model:Flux1Schnell"
 [project.urls]
 Homepage = "https://github.com/DashAISoftware/DashAI"
 Issues = "https://github.com/DashAISoftware/DashAI/issues"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [build-system]
 requires = ["hatchling"]
