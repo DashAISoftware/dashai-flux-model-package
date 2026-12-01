@@ -7,7 +7,6 @@ from DashAI.back.core.schema_fields import (
     float_field,
     int_field,
     schema_field,
-    string_field,
 )
 from DashAI.back.core.schema_fields.base_schema import BaseSchema
 from DashAI.back.dependencies.downloads.downloadable import (
@@ -25,74 +24,89 @@ from DashAI.back.models.text_to_image_generation_model import (
 from DashAI.back.models.utils import DEVICE_ENUM, DEVICE_PLACEHOLDER, DEVICE_TO_IDX
 
 
-class FluxV1Schema(BaseSchema):
-    """Schema for Flux v1 model."""
-
-    negative_prompt: Optional[
-        schema_field(
-            string_field(),
-            placeholder="",
-            description="Text prompt for elements to avoid in the image.",
-        )
-    ]
-
-    num_inference_steps: schema_field(
-        int_field(ge=1),
-        placeholder=15,
-        description=(
-            "Number of denoising steps. Higher usually leads to better quality but "
-            "slower inference."
-        ),
+def steps_field(default: int):
+    return schema_field(
+        int_field(ge=1, le=100),
+        placeholder=default,
+        description="Number of denoising steps. More steps refine the image but take longer.",
+        alias="Inference steps",
     )
 
-    guidance_scale: schema_field(
-        float_field(ge=0.0),
-        placeholder=3.5,
-        description=(
-            "How strongly the model follows the prompt. Higher = closer to prompt, "
-            "but may reduce image quality."
-        ),
+
+def guidance_field(default: float):
+    return schema_field(
+        float_field(ge=0.0, le=20.0),
+        placeholder=default,
+        description="How strongly the image follows the prompt.",
+        alias="Guidance scale",
     )
 
-    device: schema_field(
-        enum_field(enum=DEVICE_ENUM),
-        placeholder=DEVICE_PLACEHOLDER,
-        description="Device for generation. Use GPU if available.",
+
+def size_field(default: int, label: str):
+    return schema_field(
+        int_field(ge=256, le=2048, multiple_of=16),
+        placeholder=default,
+        description=f"{label} of the generated image in pixels, a multiple of 16.",
+        alias=label,
     )
 
-    seed: schema_field(
+
+def images_field():
+    return schema_field(
+        int_field(ge=1, le=4),
+        placeholder=1,
+        description="Number of images generated for each prompt.",
+        alias="Images per prompt",
+    )
+
+
+def seed_field():
+    return schema_field(
         int_field(),
         placeholder=-1,
-        description=(
-            "Random seed for reproducibility. Use negative value for random seed."
-        ),
+        description="Seed for reproducible images. A negative value draws a new seed on every run.",
+        alias="Seed",
     )
 
-    width: schema_field(
-        int_field(ge=64, le=2048),
-        placeholder=512,
-        description="Width of the generated image. Must be a multiple of 8.",
+
+def device_field():
+    return schema_field(
+        enum_field(enum=DEVICE_ENUM),
+        placeholder=DEVICE_PLACEHOLDER,
+        description="Device used for generation. A GPU is strongly recommended.",
+        alias="Device",
     )
 
-    height: schema_field(
-        int_field(ge=64, le=2048),
-        placeholder=512,
-        description="Height of the generated image. Must be a multiple of 8.",
-    )
 
-    num_images_per_prompt: schema_field(
-        int_field(ge=1),
-        placeholder=1,
-        description="Number of images to generate per prompt.",
-    )
+class Flux1DevSchema(BaseSchema):
+    """Parameters of FLUX.1 [dev] with the defaults of its model card."""
 
+    num_inference_steps: steps_field(50)
+    guidance_scale: guidance_field(3.5)
+    width: size_field(1024, "Width")
+    height: size_field(1024, "Height")
+    num_images_per_prompt: images_field()
+    seed: seed_field()
+    device: device_field()
+    gpu_memory_mode: GpuMemoryModeField = "auto"
+
+
+class Flux1SchnellSchema(BaseSchema):
+    """Parameters of FLUX.1 [schnell] with the defaults of its model card."""
+
+    num_inference_steps: steps_field(4)
+    guidance_scale: guidance_field(0.0)
+    width: size_field(1024, "Width")
+    height: size_field(1024, "Height")
+    num_images_per_prompt: images_field()
+    seed: seed_field()
+    device: device_field()
     gpu_memory_mode: GpuMemoryModeField = "auto"
 
 
 class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskModel):
     """Shared FLUX.1 text to image logic; each subclass fixes one checkpoint."""
 
-    SCHEMA = FluxV1Schema
     REQUIRED_CREDENTIALS = ["HuggingFaceCredential"]
     HF_IGNORE_PATTERNS = [
         *HFDownloadableMixin.HF_IGNORE_PATTERNS,
@@ -128,7 +142,7 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         Parameters
         ----------
         **kwargs
-            Values validated against the schema.
+            Values validated against the variant schema.
         """
         import torch
         from diffusers import FluxPipeline
@@ -146,7 +160,6 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         self.pipeline = place_pipeline(
             pipeline, self.device, kwargs["gpu_memory_mode"]
         )
-        self.negative_prompt = kwargs.get("negative_prompt")
         self.num_inference_steps = kwargs["num_inference_steps"]
         self.guidance_scale = kwargs["guidance_scale"]
         self.width = kwargs["width"]
@@ -174,7 +187,6 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
             generator = torch.Generator(device="cpu").manual_seed(self.seed)
         output = self.pipeline(
             prompt=input,
-            negative_prompt=self.negative_prompt,
             num_inference_steps=self.num_inference_steps,
             guidance_scale=self.guidance_scale,
             width=self.width,
@@ -189,6 +201,7 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
 class Flux1Dev(Flux1GenerationModel):
     """FLUX.1 [dev] checkpoint from Black Forest Labs."""
 
+    SCHEMA = Flux1DevSchema
     MODEL_NAME: str = "black-forest-labs/FLUX.1-dev"
     DOWNLOAD_SIZE_BYTES: int = 33746408518
     DISPLAY_NAME: str = "FLUX.1 [dev]"
@@ -204,6 +217,7 @@ class Flux1Dev(Flux1GenerationModel):
 class Flux1Schnell(Flux1GenerationModel):
     """FLUX.1 [schnell] checkpoint from Black Forest Labs."""
 
+    SCHEMA = Flux1SchnellSchema
     MODEL_NAME: str = "black-forest-labs/FLUX.1-schnell"
     DOWNLOAD_SIZE_BYTES: int = 33725928647
     MAX_SEQUENCE_LENGTH: int = 256
