@@ -8,6 +8,10 @@ from DashAI.back.core.schema_fields import (
     string_field,
 )
 from DashAI.back.core.schema_fields.base_schema import BaseSchema
+from DashAI.back.dependencies.downloads.downloadable import (
+    HFDownloadableMixin,
+    HFPretrainedDownloadMixin,
+)
 from DashAI.back.models.text_to_image_generation_model import (
     TextToImageGenerationTaskModel,
 )
@@ -82,14 +86,20 @@ class FluxV1Schema(BaseSchema):
     )
 
 
-class Flux1GenerationModel(TextToImageGenerationTaskModel):
+class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskModel):
     """Shared FLUX.1 text to image logic; each subclass fixes one checkpoint."""
 
     SCHEMA = FluxV1Schema
-    MODEL_NAME: str = ""
+    HF_IGNORE_PATTERNS = [
+        *HFDownloadableMixin.HF_IGNORE_PATTERNS,
+        "flux1-*.safetensors",
+        "ae.safetensors",
+        "*.jpg",
+        "*.jpeg",
+    ]
 
     def __init__(self, **kwargs: Any) -> None:
-        """Load the pipeline of the checkpoint fixed by the subclass.
+        """Load the pipeline from the component folder or the Hub.
 
         Parameters
         ----------
@@ -113,7 +123,7 @@ class Flux1GenerationModel(TextToImageGenerationTaskModel):
                 ) from e
 
         self.model = DiffusionPipeline.from_pretrained(
-            self.MODEL_NAME, torch_dtype=torch.float32
+            self._pretrained_source(None), torch_dtype=torch.float32
         ).to(self.device)
 
         self.negative_prompt = kwargs.get("negative_prompt")
@@ -159,6 +169,7 @@ class Flux1Dev(Flux1GenerationModel):
     """FLUX.1 [dev] checkpoint from Black Forest Labs."""
 
     MODEL_NAME: str = "black-forest-labs/FLUX.1-dev"
+    DOWNLOAD_SIZE_BYTES: int = 33746408518
     DISPLAY_NAME: str = "FLUX.1 [dev]"
     DESCRIPTION: str = (
         "FLUX.1 [dev] by Black Forest Labs, a 12B rectified flow transformer "
@@ -173,6 +184,7 @@ class Flux1Schnell(Flux1GenerationModel):
     """FLUX.1 [schnell] checkpoint from Black Forest Labs."""
 
     MODEL_NAME: str = "black-forest-labs/FLUX.1-schnell"
+    DOWNLOAD_SIZE_BYTES: int = 33725928647
     DISPLAY_NAME: str = "FLUX.1 [schnell]"
     DESCRIPTION: str = (
         "FLUX.1 [schnell] by Black Forest Labs, a 12B rectified flow transformer "
