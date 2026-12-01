@@ -1,30 +1,23 @@
 [project]
 name = "dashai_flux_model_package"
 version = "0.0.5"
-
-dependencies = [
-    'torch>=2.0.1',
-    'diffusers>=0.20.0',
-	'huggingface-hub>=0.29.1',
-]
-
-authors = [
-  { name="DashAI team" },
-  { email="dashaisoftware@gmail.com" },
-]
-
-keywords = [
-    "DashAI",
-    "Model",
-]
-
 description = "DashAI flux Model for DashAI"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.11"
+authors = [
+  { name = "DashAI team" },
+  { email = "dashaisoftware@gmail.com" },
+]
+keywords = ["DashAI", "Model"]
+dependencies = [
+    "dashAI>=0.11.0",
+    "diffusers>=0.30.0",
+    "torch>=2.6",
+]
 
 [project.entry-points.'dashai.plugins']
-Flux1Dev = 'dashai_flux_model_package.flux_v1_model:Flux1Dev'
-Flux1Schnell = 'dashai_flux_model_package.flux_v1_model:Flux1Schnell'
+Flux1Dev = "dashai_flux_model_package.flux_v1_model:Flux1Dev"
+Flux1Schnell = "dashai_flux_model_package.flux_v1_model:Flux1Schnell"
 
 [project.urls]
 Homepage = "https://github.com/DashAISoftware/DashAI"
