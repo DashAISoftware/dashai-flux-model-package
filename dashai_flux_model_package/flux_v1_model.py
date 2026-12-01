@@ -15,6 +15,10 @@ from DashAI.back.dependencies.downloads.downloadable import (
     HFPretrainedDownloadMixin,
     ProgressReporter,
 )
+from DashAI.back.models.hugging_face.diffusion_memory import (
+    GpuMemoryModeField,
+    place_pipeline,
+)
 from DashAI.back.models.text_to_image_generation_model import (
     TextToImageGenerationTaskModel,
 )
@@ -82,6 +86,8 @@ class FluxV1Schema(BaseSchema):
         description="Number of images to generate per prompt.",
     )
 
+    gpu_memory_mode: GpuMemoryModeField = "auto"
+
 
 class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskModel):
     """Shared FLUX.1 text to image logic; each subclass fixes one checkpoint."""
@@ -95,6 +101,7 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         "*.jpg",
         "*.jpeg",
     ]
+    MAX_SEQUENCE_LENGTH: int = 512
 
     @classmethod
     def apply_credentials(cls) -> None:
@@ -124,7 +131,7 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
             Values validated against the schema.
         """
         import torch
-        from diffusers import DiffusionPipeline
+        from diffusers import FluxPipeline
 
         kwargs = self.validate_and_transform(kwargs)
         device_index = DEVICE_TO_IDX.get(kwargs["device"], -1)
@@ -132,17 +139,20 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         source = self._pretrained_source(None)
         if source == self.MODEL_NAME:
             self.apply_credentials()
-        self.model = DiffusionPipeline.from_pretrained(
-            source, torch_dtype=torch.float32
-        ).to(self.device)
-
+        pipeline = FluxPipeline.from_pretrained(
+            source,
+            torch_dtype=torch.bfloat16 if device_index >= 0 else torch.float32,
+        )
+        self.pipeline = place_pipeline(
+            pipeline, self.device, kwargs["gpu_memory_mode"]
+        )
         self.negative_prompt = kwargs.get("negative_prompt")
         self.num_inference_steps = kwargs["num_inference_steps"]
         self.guidance_scale = kwargs["guidance_scale"]
-        self.seed = kwargs["seed"]
         self.width = kwargs["width"]
         self.height = kwargs["height"]
         self.num_images_per_prompt = kwargs["num_images_per_prompt"]
+        self.seed = kwargs["seed"]
 
     def generate(self, input: str) -> List[Any]:
         """Generate images for a prompt.
@@ -160,17 +170,18 @@ class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskM
         import torch
 
         generator = None
-        if self.seed is not None and self.seed > 0:
-            generator = torch.Generator(device=self.device).manual_seed(self.seed)
-        output = self.model(
+        if self.seed >= 0:
+            generator = torch.Generator(device="cpu").manual_seed(self.seed)
+        output = self.pipeline(
             prompt=input,
             negative_prompt=self.negative_prompt,
             num_inference_steps=self.num_inference_steps,
             guidance_scale=self.guidance_scale,
             width=self.width,
             height=self.height,
-            generator=generator,
             num_images_per_prompt=self.num_images_per_prompt,
+            max_sequence_length=self.MAX_SEQUENCE_LENGTH,
+            generator=generator,
         )
         return output.images
 
@@ -195,6 +206,7 @@ class Flux1Schnell(Flux1GenerationModel):
 
     MODEL_NAME: str = "black-forest-labs/FLUX.1-schnell"
     DOWNLOAD_SIZE_BYTES: int = 33725928647
+    MAX_SEQUENCE_LENGTH: int = 256
     DISPLAY_NAME: str = "FLUX.1 [schnell]"
     DESCRIPTION: str = (
         "FLUX.1 [schnell] by Black Forest Labs, a 12B rectified flow transformer "
