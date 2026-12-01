@@ -1,75 +1,104 @@
-# Flux Model Plugin for dashAI
+# FLUX.1 for DashAI
 
-This plugin integrates Black Forest Labs' FLUX.1 text-to-image models into the dashAI platform using the Hugging Face `diffusers` backend. It enables high-quality image generation from text prompts and supports private access using a Hugging Face API token.
+This plugin adds the FLUX.1 text to image models from Black Forest Labs to DashAI, one component per checkpoint. DashAI downloads the weights into its own data folder and reads the Hugging Face token from its credentials, so each model is ready to use from a generative session.
 
-## Included Models
+## Included models
 
-### 1. FLUX.1 dev
-Guidance-distilled model for high-quality generation, based on [`black-forest-labs/FLUX.1-dev`](https://huggingface.co/black-forest-labs/FLUX.1-dev).
+| Component | Display name | Checkpoint | Download size | Hugging Face access |
+| --- | --- | --- | --- | --- |
+| `Flux1Dev` | FLUX.1 [dev] | [black-forest-labs/FLUX.1-dev](https://huggingface.co/black-forest-labs/FLUX.1-dev) | 33.7 GB | gated |
+| `Flux1Schnell` | FLUX.1 [schnell] | [black-forest-labs/FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) | 33.7 GB | gated |
 
-### 2. FLUX.1 schnell
-Timestep-distilled model optimized for fast, few-step generation, based on [`black-forest-labs/FLUX.1-schnell`](https://huggingface.co/black-forest-labs/FLUX.1-schnell).
-
-Both models are rectified-flow transformers, designed for high-quality image generation and compatible with CPU or GPU inference through `diffusers`.
-
-## About Flux
-
-FLUX.1 is a family of state-of-the-art text-to-image models from Black Forest Labs, built on a rectified-flow transformer architecture.
-
-Key features of FLUX.1 models:
-
-- Rectified-flow transformer: strong prompt adherence and image quality
-- Two variants: `dev` for quality, `schnell` for speed
-- Text-conditioned: images are guided by natural language prompts
-- Negative prompting: steer the model away from unwanted elements
-- Open weights with access control via Hugging Face
-
-FLUX.1 is designed for deployment on desktops and cloud infrastructure, making advanced image generation more accessible.
-
-## Features
-
-- Image generation from text prompts
-- Both `dev` and `schnell` variants selectable at runtime
-- Reproducible generation via fixed random seeds
-- Automatic login to Hugging Face to access gated models
-- Configurable generation parameters:
-  - `negative_prompt`: elements to avoid in the image
-  - `num_inference_steps`: number of denoising steps
-  - `guidance_scale`: how strongly the model follows the prompt
-  - `width` / `height`: output image dimensions
-  - `num_images_per_prompt`: number of images per prompt
-  - `device`: detected GPU (e.g. `"GPU 0: NVIDIA RTX 3090 - Compute Capability 8.6"`) or `"CPU"`
-
-## Model Parameters
-
-| Parameter | Description | Default |
-|-----------|-------------|---------|
-| `model_name` | FLUX.1 model ID from Hugging Face | `"black-forest-labs/FLUX.1-dev"` |
-| `huggingface_key` | Hugging Face API token to access restricted models | Required |
-| `negative_prompt` | Text prompt for elements to avoid in the image | `""` (optional) |
-| `num_inference_steps` | Number of denoising steps (higher = better quality, slower) | 15 |
-| `guidance_scale` | How strongly the model follows the prompt | 3.5 |
-| `seed` | Random seed for reproducibility (negative = random) | -1 |
-| `width` | Width of the generated image (multiple of 8) | 512 |
-| `height` | Height of the generated image (multiple of 8) | 512 |
-| `num_images_per_prompt` | Number of images to generate per prompt | 1 |
-| `device` | Inference device — a detected GPU by name (e.g. `"GPU 0: NVIDIA RTX 3090 - Compute Capability 8.6"`) or `"CPU"` | First detected GPU if available, else `"CPU"` |
+FLUX.1 [dev] is distilled for guidance and gives the higher quality. FLUX.1 [schnell] is distilled to generate an image in 1 to 4 steps.
 
 ## Requirements
 
-- `diffusers`
-- `torch`
-- Valid Hugging Face Access Token
-- Model files from Hugging Face:
-  - [`black-forest-labs/FLUX.1-dev`](https://huggingface.co/black-forest-labs/FLUX.1-dev)
-  - [`black-forest-labs/FLUX.1-schnell`](https://huggingface.co/black-forest-labs/FLUX.1-schnell)
+- DashAI 0.11.0 or newer.
+- About 34 GB of free disk space for each model you download.
+- A GPU. The weights take about 34 GB in bfloat16. With about 39 GB of free VRAM the whole model stays on the GPU; with about 28 GB free DashAI moves one part at a time to the GPU (model offload); with less it streams the weights layer by layer (sequential offload), which is slow but runs on 8 to 12 GB cards.
+- System RAM that can hold the offloaded weights, about 34 GB.
+- The `gpu_memory_mode` parameter defaults to `auto`, which measures free VRAM when the model loads and offloads when it is short. FLUX.1 [dev] at 50 steps is slow under sequential offload; FLUX.1 [schnell] at 4 steps is the practical choice on small GPUs.
+- On CPU the weights load in float32, about twice the size in RAM, and generation is very slow.
 
-**Access Notice:** You must accept the model terms on Hugging Face and use a valid Hugging Face token.
-This repository is publicly accessible, but gated. You need to agree to share your contact information to access the model files.
+## Installation
 
-## Notes
+Install the plugin from the Plugins page in DashAI, or install it into DashAI's Python environment:
 
-This plugin uses the Hugging Face `diffusers` pipeline for text-to-image generation.
+```
+pip install dashai_flux_model_package
+```
 
-The models are pretrained for inference and are not designed for fine-tuning through this plugin.
-Image dimensions must be multiples of 8.
+## Downloading the weights
+
+Each model card in DashAI has a download control (the same as `POST /api/v1/component/<Name>/download`, for example `POST /api/v1/component/Flux1Dev/download`). The files go to `<DashAI data folder>/components/<ClassName>/`, for example `components/Flux1Dev/FLUX.1-dev`. Delete them from the same control. A session cannot start until the model is downloaded.
+
+The download keeps only the files the diffusers pipeline reads (`model_index.json`, `scheduler`, `text_encoder`, `text_encoder_2`, `tokenizer`, `tokenizer_2`, `transformer` and `vae`) and skips the single file checkpoint, the separate autoencoder file and the sample images.
+
+## Hugging Face access
+
+Both checkpoints are gated on Hugging Face.
+
+1. Sign in to Hugging Face and accept the terms on the page of each model you want: [FLUX.1 [dev]](https://huggingface.co/black-forest-labs/FLUX.1-dev) and [FLUX.1 [schnell]](https://huggingface.co/black-forest-labs/FLUX.1-schnell).
+2. Create a read token in your Hugging Face settings.
+3. In DashAI, open the credentials dialog and add the token under HuggingFace (the same as `POST /api/v1/credential/HuggingFaceCredential/auth` with body `{"key": "<token>"}`).
+
+DashAI applies the token before downloading. Once a model is downloaded it loads from the local folder and needs no network access.
+
+## Parameters
+
+The prompt is the session input. The maximum prompt length is fixed per model (512 tokens for FLUX.1 [dev], 256 for FLUX.1 [schnell]) as in the model cards.
+
+### FLUX.1 [dev] (`Flux1Dev`)
+
+| Name | Description | Default | Allowed range |
+| --- | --- | --- | --- |
+| `num_inference_steps` | Number of denoising steps. More steps refine the image but take longer. | 50 | 1 to 100 |
+| `guidance_scale` | How strongly the image follows the prompt. | 3.5 | 0 to 20 |
+| `width` | Width of the generated image in pixels. | 1024 | 256 to 2048, multiple of 16 |
+| `height` | Height of the generated image in pixels. | 1024 | 256 to 2048, multiple of 16 |
+| `num_images_per_prompt` | Number of images generated for each prompt. | 1 | 1 to 4 |
+| `seed` | Seed for reproducible images. A negative value draws a new seed on every run. | -1 | any integer |
+| `device` | Device used for generation. | first detected GPU, else CPU | CPU or a detected GPU |
+| `gpu_memory_mode` | How much of the model is kept on the GPU. | `auto` | `auto`, `full`, `model`, `sequential` |
+
+### FLUX.1 [schnell] (`Flux1Schnell`)
+
+| Name | Description | Default | Allowed range |
+| --- | --- | --- | --- |
+| `num_inference_steps` | Number of denoising steps. More steps refine the image but take longer. | 4 | 1 to 100 |
+| `guidance_scale` | How strongly the image follows the prompt. | 0.0 | 0 to 20 |
+| `width` | Width of the generated image in pixels. | 1024 | 256 to 2048, multiple of 16 |
+| `height` | Height of the generated image in pixels. | 1024 | 256 to 2048, multiple of 16 |
+| `num_images_per_prompt` | Number of images generated for each prompt. | 1 | 1 to 4 |
+| `seed` | Seed for reproducible images. A negative value draws a new seed on every run. | -1 | any integer |
+| `device` | Device used for generation. | first detected GPU, else CPU | CPU or a detected GPU |
+| `gpu_memory_mode` | How much of the model is kept on the GPU. | `auto` | `auto`, `full`, `model`, `sequential` |
+
+## Upgrading from 0.0.x
+
+Version 0.0.x shipped one component, `FluxV1Model`, with a `model_name` field to pick the checkpoint and a `huggingface_key` field for the token. Version 0.1.0 replaces it with `Flux1Dev` and `Flux1Schnell` and removes `model_name`, `huggingface_key` and `negative_prompt` (the FLUX pipeline does not apply it).
+
+- Sessions created with `FluxV1Model` cannot be reopened. Create a new session with `Flux1Dev` or `Flux1Schnell`.
+- Add your Hugging Face token as a DashAI credential instead of a model parameter.
+- Version 0.0.x loaded the weights from the global Hugging Face cache. Those copies under `~/.cache/huggingface/hub` are no longer used and can be deleted.
+
+## Development
+
+Run from the plugin repository with its own virtual environment (Windows shown):
+
+```
+uv venv --python 3.12
+uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+uv pip install -e ".[test]"
+.venv\Scripts\python -m pytest -q
+uv build
+```
+
+The tests never download weights or build a real pipeline.
+
+## License
+
+The model weights have their own licenses:
+
+- FLUX.1 [dev]: [FLUX.1 [dev] Non Commercial License](https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md)
+- FLUX.1 [schnell]: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
