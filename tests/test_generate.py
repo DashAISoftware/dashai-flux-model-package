@@ -38,7 +38,7 @@ def test_missing_download_loads_from_the_hub_with_the_credential(
 ):
     loaded, placed, _ = fake_flux
 
-    model_cls(**schema_placeholder_defaults(model_cls))
+    model_cls(**{**schema_placeholder_defaults(model_cls), "device": "CPU"})
 
     assert loaded[0][0] == repo_id
     assert fake_credentials == ["HuggingFaceCredential"]
@@ -54,7 +54,7 @@ def test_local_download_loads_without_credentials(
     local.mkdir(parents=True)
     (local / "model_index.json").write_text("{}")
 
-    model = model_cls(**schema_placeholder_defaults(model_cls))
+    model = model_cls(**{**schema_placeholder_defaults(model_cls), "device": "CPU"})
 
     assert loaded[0][0] == str(local)
     assert loaded[0][1] == {"torch_dtype": torch.float32}
@@ -77,8 +77,8 @@ def test_gpu_loads_in_bfloat16_and_passes_the_memory_mode(
     monkeypatch, components_root, fake_credentials, fake_flux
 ):
     loaded, placed, _ = fake_flux
-    monkeypatch.setattr(flux_v1_model, "DEVICE_TO_IDX", {"CPU": 1})
     params = schema_placeholder_defaults(Flux1Dev)
+    monkeypatch.setattr(flux_v1_model, "DEVICE_TO_IDX", {params["device"]: 1})
     params["gpu_memory_mode"] = "sequential"
 
     model = Flux1Dev(**params)
