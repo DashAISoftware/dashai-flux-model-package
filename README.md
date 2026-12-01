@@ -99,6 +99,8 @@ The tests never download weights or build a real pipeline.
 
 ## License
 
+The plugin code is released under the MIT license, see LICENSE.
+
 The model weights have their own licenses:
 
 - FLUX.1 [dev]: [FLUX.1 [dev] Non Commercial License](https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md)
