@@ -30,6 +30,18 @@ def test_each_entry_point_loads_its_class():
         assert point.load() is VARIANTS[point.name]
 
 
+def test_dashai_discovers_the_plugin(tmp_path, monkeypatch):
+    monkeypatch.setenv("DASHAI_LOCAL_PATH", str(tmp_path))
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    from DashAI.back.plugins.utils import get_available_plugins
+
+    names = [plugin.__name__ for plugin in get_available_plugins()]
+
+    for name in VARIANTS:
+        assert names.count(name) == 1
+    assert "Flux1GenerationModel" not in names
+
+
 def test_startup_discovery_lists_each_variant_once(tmp_path, monkeypatch):
     monkeypatch.setenv("DASHAI_LOCAL_PATH", str(tmp_path))
     monkeypatch.delenv("PYTHONPATH", raising=False)

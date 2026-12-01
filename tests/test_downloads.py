@@ -9,7 +9,11 @@ from DashAI.back.dependencies.downloads.downloadable import (
     HFPretrainedDownloadMixin,
 )
 
-from dashai_flux_model_package.flux_v1_model import Flux1Dev, Flux1Schnell
+from dashai_flux_model_package.flux_v1_model import (
+    Flux1Dev,
+    Flux1GenerationModel,
+    Flux1Schnell,
+)
 
 CASES = [
     (Flux1Dev, "black-forest-labs/FLUX.1-dev", "FLUX.1-dev", 33746408518),
@@ -40,6 +44,10 @@ def test_declares_its_checkpoint_download(model_cls, repo_id, leaf, size):
     assert model_cls.MODEL_NAME == repo_id
     assert model_cls.hf_repos() == [(repo_id, "model")]
     assert model_cls.DOWNLOAD_SIZE_BYTES == size
+
+
+def test_base_declares_no_repos():
+    assert Flux1GenerationModel.hf_repos() == []
 
 
 @pytest.mark.parametrize(("model_cls", "repo_id", "leaf", "size"), CASES)

@@ -71,7 +71,16 @@ def test_local_download_loads_without_credentials(
     assert call["num_images_per_prompt"] == 1
     assert call["max_sequence_length"] == length
     assert call["generator"] is None
-    assert "negative_prompt" not in call
+    assert set(call) == {
+        "prompt",
+        "num_inference_steps",
+        "guidance_scale",
+        "width",
+        "height",
+        "num_images_per_prompt",
+        "max_sequence_length",
+        "generator",
+    }
 
 
 def test_gpu_loads_in_bfloat16_and_passes_the_memory_mode(
