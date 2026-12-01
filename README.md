@@ -1,6 +1,6 @@
 # FLUX.1 for DashAI
 
-This plugin adds the FLUX.1 text to image models from Black Forest Labs to DashAI, one component per checkpoint. DashAI downloads the weights into its own data folder and reads the Hugging Face token from its credentials, so each model is ready to use from a generative session.
+This plugin adds the FLUX.1 text to image models from Black Forest Labs to DashAI, one component per checkpoint. DashAI downloads the weights into its own data folder and reads the Hugging Face token from its credentials; once downloaded, each model is ready to use in a generative session.
 
 ## Included models
 
@@ -22,7 +22,7 @@ FLUX.1 [dev] is distilled for guidance and gives the higher quality. FLUX.1 [sch
 
 ## Installation
 
-Install the plugin from the Plugins page in DashAI, or install it into DashAI's Python environment:
+Install the plugin from the Plugins page in DashAI, or install it into the Python environment that runs DashAI and restart DashAI:
 
 ```
 pip install dashai_flux_model_package
@@ -30,19 +30,19 @@ pip install dashai_flux_model_package
 
 ## Downloading the weights
 
-Each model card in DashAI has a download control (the same as `POST /api/v1/component/<Name>/download`, for example `POST /api/v1/component/Flux1Dev/download`). The files go to `<DashAI data folder>/components/<ClassName>/`, for example `components/Flux1Dev/FLUX.1-dev`. Delete them from the same control. A session cannot start until the model is downloaded.
+Each model card in DashAI has a download control that does the same as `POST /api/v1/component/<Name>/download`, for example `POST /api/v1/component/Flux1Dev/download`. The files go to `<DashAI data folder>/components/<ClassName>/`, for example `~/.DashAI/components/Flux1Dev/FLUX.1-dev/`. The same control deletes them. A session cannot start until the model is downloaded.
 
-The download keeps only the files the diffusers pipeline reads (`model_index.json`, `scheduler`, `text_encoder`, `text_encoder_2`, `tokenizer`, `tokenizer_2`, `transformer` and `vae`) and skips the single file checkpoint, the separate autoencoder file and the sample images.
+The download keeps only the files the diffusers pipeline reads: `model_index.json`, `scheduler`, `text_encoder`, `text_encoder_2`, `tokenizer`, `tokenizer_2`, `transformer` and `vae`. The original single file checkpoint, the separate autoencoder file and the sample images are skipped.
 
 ## Hugging Face access
 
 Both checkpoints are gated on Hugging Face.
 
-1. Sign in to Hugging Face and accept the terms on the page of each model you want: [FLUX.1 [dev]](https://huggingface.co/black-forest-labs/FLUX.1-dev) and [FLUX.1 [schnell]](https://huggingface.co/black-forest-labs/FLUX.1-schnell).
+1. Sign in to Hugging Face and accept the license on the page of each gated model: [FLUX.1 [dev]](https://huggingface.co/black-forest-labs/FLUX.1-dev) and [FLUX.1 [schnell]](https://huggingface.co/black-forest-labs/FLUX.1-schnell).
 2. Create a read token in your Hugging Face settings.
 3. In DashAI, open the credentials dialog and add the token under HuggingFace (the same as `POST /api/v1/credential/HuggingFaceCredential/auth` with body `{"key": "<token>"}`).
 
-DashAI applies the token before downloading. Once a model is downloaded it loads from the local folder and needs no network access.
+DashAI applies the token before downloading. A downloaded model loads from its local folder without the token or network access.
 
 ## Parameters
 
@@ -85,7 +85,7 @@ The prompt is the session input. The maximum prompt length is fixed per model (5
 
 ## Development
 
-Run from the plugin repository with its own virtual environment (Windows shown):
+Run the tests and build the package from the plugin repository in its own virtual environment, never in DashAI's (Windows commands shown):
 
 ```
 uv venv --python 3.12
