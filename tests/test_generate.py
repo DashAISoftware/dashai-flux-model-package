@@ -32,10 +32,19 @@ def fake_flux(monkeypatch, fake_pipeline):
     return loaded, placed, fake_pipeline
 
 
-@pytest.mark.parametrize(("model_cls", "repo_id", "leaf", "steps", "guidance", "length"), CASES)
+@pytest.mark.parametrize(
+    ("model_cls", "repo_id", "leaf", "steps", "guidance", "length"), CASES
+)
 def test_missing_download_loads_from_the_hub_with_the_credential(
-    model_cls, repo_id, leaf, steps, guidance, length,
-    components_root, fake_credentials, fake_flux,
+    model_cls,
+    repo_id,
+    leaf,
+    steps,
+    guidance,
+    length,
+    components_root,
+    fake_credentials,
+    fake_flux,
 ):
     loaded, placed, _ = fake_flux
 
@@ -45,10 +54,19 @@ def test_missing_download_loads_from_the_hub_with_the_credential(
     assert fake_credentials == ["HuggingFaceCredential"]
 
 
-@pytest.mark.parametrize(("model_cls", "repo_id", "leaf", "steps", "guidance", "length"), CASES)
+@pytest.mark.parametrize(
+    ("model_cls", "repo_id", "leaf", "steps", "guidance", "length"), CASES
+)
 def test_local_download_loads_without_credentials(
-    model_cls, repo_id, leaf, steps, guidance, length,
-    components_root, fake_credentials, fake_flux,
+    model_cls,
+    repo_id,
+    leaf,
+    steps,
+    guidance,
+    length,
+    components_root,
+    fake_credentials,
+    fake_flux,
 ):
     loaded, placed, pipeline = fake_flux
     local = components_root / model_cls.__name__ / leaf
@@ -120,7 +138,9 @@ def test_negative_seed_draws_a_new_one(components_root, fake_credentials, fake_f
     assert pipeline.calls[0]["generator"] is None
 
 
-def test_invalid_parameters_fail_before_loading(components_root, fake_credentials, fake_flux):
+def test_invalid_parameters_fail_before_loading(
+    components_root, fake_credentials, fake_flux
+):
     loaded, _, _ = fake_flux
     params = schema_placeholder_defaults(Flux1Dev)
     params["width"] = 1000
