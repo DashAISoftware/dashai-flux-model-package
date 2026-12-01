@@ -1,7 +1,4 @@
-from typing import Optional
-import torch
-from diffusers import DiffusionPipeline
-from huggingface_hub import login
+from typing import Any, List, Optional
 
 from DashAI.back.core.schema_fields import (
     enum_field,
@@ -20,28 +17,19 @@ from DashAI.back.models.utils import DEVICE_ENUM, DEVICE_PLACEHOLDER, DEVICE_TO_
 class FluxV1Schema(BaseSchema):
     """Schema for Flux v1 model."""
 
-    model_name: schema_field(
-        enum_field(
-            enum=[
-                "black-forest-labs/FLUX.1-dev",
-                "black-forest-labs/FLUX.1-schnell",
-            ]
-        ),
-        placeholder="black-forest-labs/FLUX.1-dev",
-        description="The specific Stable Diffusion model version to use.",
-    )  # type: ignore
-
     huggingface_key: schema_field(
         string_field(),
         placeholder="",
         description="Hugging Face API key for private models.",
-    )  # type: ignore
+    )
 
-    negative_prompt: Optional[schema_field(
-        string_field(),
-        placeholder="",
-        description="Text prompt for elements to avoid in the image.",
-    )]  # type: ignore
+    negative_prompt: Optional[
+        schema_field(
+            string_field(),
+            placeholder="",
+            description="Text prompt for elements to avoid in the image.",
+        )
+    ]
 
     num_inference_steps: schema_field(
         int_field(ge=1),
@@ -50,7 +38,7 @@ class FluxV1Schema(BaseSchema):
             "Number of denoising steps. Higher usually leads to better quality but "
             "slower inference."
         ),
-    )  # type: ignore
+    )
 
     guidance_scale: schema_field(
         float_field(ge=0.0),
@@ -59,13 +47,13 @@ class FluxV1Schema(BaseSchema):
             "How strongly the model follows the prompt. Higher = closer to prompt, "
             "but may reduce image quality."
         ),
-    )  # type: ignore
+    )
 
     device: schema_field(
         enum_field(enum=DEVICE_ENUM),
         placeholder=DEVICE_PLACEHOLDER,
         description="Device for generation. Use GPU if available.",
-    )  # type: ignore
+    )
 
     seed: schema_field(
         int_field(),
@@ -73,83 +61,122 @@ class FluxV1Schema(BaseSchema):
         description=(
             "Random seed for reproducibility. Use negative value for random seed."
         ),
-    )  # type: ignore
+    )
 
     width: schema_field(
         int_field(ge=64, le=2048),
         placeholder=512,
         description="Width of the generated image. Must be a multiple of 8.",
-    )  # type: ignore
+    )
 
     height: schema_field(
         int_field(ge=64, le=2048),
         placeholder=512,
         description="Height of the generated image. Must be a multiple of 8.",
-    )  # type: ignore
+    )
 
     num_images_per_prompt: schema_field(
         int_field(ge=1),
         placeholder=1,
         description="Number of images to generate per prompt.",
-    )  # type: ignore
+    )
 
 
-class FluxV1Model(TextToImageGenerationTaskModel):
-    """Wrapper model for flux.1-dev and flux.1-schnell models from Black Forest Labs."""
+class Flux1GenerationModel(TextToImageGenerationTaskModel):
+    """Shared FLUX.1 text to image logic; each subclass fixes one checkpoint."""
 
     SCHEMA = FluxV1Schema
+    MODEL_NAME: str = ""
 
-    def __init__(self, **kwargs):
-        """Initialize the model."""
+    def __init__(self, **kwargs: Any) -> None:
+        """Load the pipeline of the checkpoint fixed by the subclass.
+
+        Parameters
+        ----------
+        **kwargs
+            Values validated against the schema.
+        """
+        import torch
+        from diffusers import DiffusionPipeline
+        from huggingface_hub import login
+
         kwargs = self.validate_and_transform(kwargs)
-        use_gpu = DEVICE_TO_IDX.get(kwargs.get("device")) >= 0
-        self.device = (
-            f"cuda:{DEVICE_TO_IDX.get(kwargs.get('device'))}" if use_gpu else "cpu"
-        )
-        self.model_name = kwargs.get("model_name", "black-forest-labs/FLUX.1-dev")
-        self.huggingface_key = kwargs.get("huggingface_key")
+        device_index = DEVICE_TO_IDX.get(kwargs["device"], -1)
+        self.device = f"cuda:{device_index}" if device_index >= 0 else "cpu"
 
-        if self.huggingface_key:
+        if kwargs.get("huggingface_key"):
             try:
-                login(token=self.huggingface_key)
+                login(token=kwargs["huggingface_key"])
             except Exception as e:
                 raise ValueError(
                     "Failed to login to Hugging Face. Please check your API key."
                 ) from e
 
-        try:
-            self.model = DiffusionPipeline.from_pretrained(
-                self.model_name,
-            ).to(self.device)
-        except Exception as e:
-            raise ValueError(f"Failed to load model {self.model_name}. {e}") from e
+        self.model = DiffusionPipeline.from_pretrained(
+            self.MODEL_NAME, torch_dtype=torch.float32
+        ).to(self.device)
 
         self.negative_prompt = kwargs.get("negative_prompt")
-        self.num_inference_steps = kwargs.get("num_inference_steps")
-        self.guidance_scale = kwargs.get("guidance_scale")
-        self.seed = kwargs.get("seed")
-        self.width = kwargs.get("width")
-        self.height = kwargs.get("height")
-        self.num_images_per_prompt = kwargs.get("num_images_per_prompt")
+        self.num_inference_steps = kwargs["num_inference_steps"]
+        self.guidance_scale = kwargs["guidance_scale"]
+        self.seed = kwargs["seed"]
+        self.width = kwargs["width"]
+        self.height = kwargs["height"]
+        self.num_images_per_prompt = kwargs["num_images_per_prompt"]
 
-    def generate(self, input):
+    def generate(self, input: str) -> List[Any]:
+        """Generate images for a prompt.
+
+        Parameters
+        ----------
+        input : str
+            Text prompt.
+
+        Returns
+        -------
+        List[Any]
+            Generated PIL images.
+        """
+        import torch
+
         generator = None
         if self.seed is not None and self.seed > 0:
             generator = torch.Generator(device=self.device).manual_seed(self.seed)
-
-        # Base parameters for all models
-        params = {
-            "prompt": input,
-            "negative_prompt": self.negative_prompt,
-            "num_inference_steps": self.num_inference_steps,
-            "guidance_scale": self.guidance_scale,
-            "width": self.width,
-            "height": self.height,
-            "generator": generator,
-            "num_images_per_prompt": self.num_images_per_prompt,
-        }
-
-        # Generate images
-        output = self.model(**params)
-
+        output = self.model(
+            prompt=input,
+            negative_prompt=self.negative_prompt,
+            num_inference_steps=self.num_inference_steps,
+            guidance_scale=self.guidance_scale,
+            width=self.width,
+            height=self.height,
+            generator=generator,
+            num_images_per_prompt=self.num_images_per_prompt,
+        )
         return output.images
+
+
+class Flux1Dev(Flux1GenerationModel):
+    """FLUX.1 [dev] checkpoint from Black Forest Labs."""
+
+    MODEL_NAME: str = "black-forest-labs/FLUX.1-dev"
+    DISPLAY_NAME: str = "FLUX.1 [dev]"
+    DESCRIPTION: str = (
+        "FLUX.1 [dev] by Black Forest Labs, a 12B rectified flow transformer "
+        "distilled for guidance, for high quality text to image generation. "
+        "Gated on Hugging Face: accept the license on the model page and add a "
+        "HuggingFace credential before downloading. Non commercial license. "
+        "Download of about 33.7 GB."
+    )
+
+
+class Flux1Schnell(Flux1GenerationModel):
+    """FLUX.1 [schnell] checkpoint from Black Forest Labs."""
+
+    MODEL_NAME: str = "black-forest-labs/FLUX.1-schnell"
+    DISPLAY_NAME: str = "FLUX.1 [schnell]"
+    DESCRIPTION: str = (
+        "FLUX.1 [schnell] by Black Forest Labs, a 12B rectified flow transformer "
+        "distilled to generate images in 1 to 4 steps. Gated on Hugging Face: "
+        "accept the terms on the model page and add a HuggingFace credential "
+        "before downloading. Apache 2.0 license. Download of about 33.7 GB."
+    )

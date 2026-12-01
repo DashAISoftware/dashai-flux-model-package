@@ -23,7 +23,8 @@ readme = "README.md"
 requires-python = ">=3.8"
 
 [project.entry-points.'dashai.plugins']
-FluxV1Model = 'dashai_flux_model_package.flux_v1_model:FluxV1Model'
+Flux1Dev = 'dashai_flux_model_package.flux_v1_model:Flux1Dev'
+Flux1Schnell = 'dashai_flux_model_package.flux_v1_model:Flux1Schnell'
 
 [project.urls]
 Homepage = "https://github.com/DashAISoftware/DashAI"
