@@ -76,11 +76,12 @@ The prompt is the session input. The maximum prompt length is fixed per model (5
 
 ## Upgrading from 0.0.x
 
-Version 0.0.x shipped one component, `FluxV1Model`, with a `model_name` field to pick the checkpoint and a `huggingface_key` field for the token. Version 0.1.0 replaces it with `Flux1Dev` and `Flux1Schnell` and removes `model_name`, `huggingface_key` and `negative_prompt` (the FLUX pipeline does not apply it).
-
-- Sessions created with `FluxV1Model` cannot be reopened. Create a new session with `Flux1Dev` or `Flux1Schnell`.
-- Add your Hugging Face token as a DashAI credential instead of a model parameter.
-- Version 0.0.x loaded the weights from the global Hugging Face cache. Those copies under `~/.cache/huggingface/hub` are no longer used and can be deleted.
+- The single `FluxV1Model` class and its `model_name` field are replaced by `Flux1Dev` and `Flux1Schnell`, one class per checkpoint. The `huggingface_key` and `negative_prompt` fields are removed (the FLUX pipeline does not apply a negative prompt).
+- Sessions created with `FluxV1Model` cannot be reopened. Create a new session with the matching model.
+- New sessions start from the model card defaults: FLUX.1 [dev] 50 steps, guidance 3.5, 1024 x 1024; FLUX.1 [schnell] 4 steps, guidance 0, 1024 x 1024 (0.0.x used 15 steps, guidance 3.5, 512 x 512).
+- A seed of 0 is now a fixed seed; only negative seeds draw a new one.
+- Add your Hugging Face token as a DashAI credential (see Hugging Face access) instead of a model parameter.
+- Older versions loaded the weights from the global Hugging Face cache. Those copies under `~/.cache/huggingface/hub` are no longer used and can be deleted.
 
 ## Development
 
