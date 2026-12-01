@@ -58,7 +58,7 @@ The prompt is the session input. The maximum prompt length is fixed per model (5
 | `height` | Height of the generated image in pixels. | 1024 | 256 to 2048, multiple of 16 |
 | `num_images_per_prompt` | Number of images generated for each prompt. | 1 | 1 to 4 |
 | `seed` | Seed for reproducible images. A negative value draws a new seed on every run. | -1 | any integer |
-| `device` | Device used for generation. | first detected GPU, else CPU | CPU or a detected GPU |
+| `device` | Device the model runs on. A GPU is much faster than the CPU. | first detected GPU, else CPU | CPU or a detected GPU |
 | `gpu_memory_mode` | How much of the model is kept on the GPU. | `auto` | `auto`, `full`, `model`, `sequential` |
 
 ### FLUX.1 [schnell] (`Flux1Schnell`)
@@ -71,7 +71,7 @@ The prompt is the session input. The maximum prompt length is fixed per model (5
 | `height` | Height of the generated image in pixels. | 1024 | 256 to 2048, multiple of 16 |
 | `num_images_per_prompt` | Number of images generated for each prompt. | 1 | 1 to 4 |
 | `seed` | Seed for reproducible images. A negative value draws a new seed on every run. | -1 | any integer |
-| `device` | Device used for generation. | first detected GPU, else CPU | CPU or a detected GPU |
+| `device` | Device the model runs on. A GPU is much faster than the CPU. | first detected GPU, else CPU | CPU or a detected GPU |
 | `gpu_memory_mode` | How much of the model is kept on the GPU. | `auto` | `auto`, `full`, `model`, `sequential` |
 
 ## Upgrading from 0.0.x

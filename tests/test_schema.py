@@ -1,6 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
+from DashAI.back.converters.hugging_face.pretrained_tool import device_field
+from DashAI.back.core.schema_fields.base_schema import BaseSchema
 from DashAI.back.core.schema_fields.utils import schema_placeholder_defaults
 
 from dashai_flux_model_package.flux_v1_model import Flux1Dev, Flux1Schnell
@@ -72,6 +74,17 @@ def test_placeholders_follow_the_model_card(model_cls):
 
     for name, value in DEFAULTS[model_cls].items():
         assert defaults[name] == value
+
+
+class DeviceOnly(BaseSchema):
+    device: device_field()
+
+
+@pytest.mark.parametrize("model_cls", VARIANTS)
+def test_device_is_the_shared_dashai_field(model_cls):
+    expected = DeviceOnly.model_json_schema()["properties"]["device"]
+
+    assert model_cls.SCHEMA.model_json_schema()["properties"]["device"] == expected
 
 
 @pytest.mark.parametrize("model_cls", VARIANTS)

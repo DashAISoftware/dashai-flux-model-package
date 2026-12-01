@@ -3,6 +3,7 @@ import pytest
 import torch
 from pydantic import ValidationError
 
+from DashAI.back.converters.hugging_face import pretrained_tool
 from DashAI.back.core.schema_fields.utils import schema_placeholder_defaults
 
 from dashai_flux_model_package import flux_v1_model
@@ -106,7 +107,7 @@ def test_gpu_loads_in_bfloat16_and_passes_the_memory_mode(
 ):
     loaded, placed, _ = fake_flux
     params = schema_placeholder_defaults(Flux1Dev)
-    monkeypatch.setattr(flux_v1_model, "DEVICE_TO_IDX", {params["device"]: 1})
+    monkeypatch.setattr(pretrained_tool, "DEVICE_TO_IDX", {params["device"]: 1})
     params["gpu_memory_mode"] = "sequential"
 
     model = Flux1Dev(**params)
