@@ -57,6 +57,17 @@ OUT_OF_BOUNDS = [
 
 VARIANTS = sorted(DEFAULTS, key=lambda cls: cls.__name__)
 
+LABELS = {
+    "num_inference_steps": "Inference steps",
+    "guidance_scale": "Guidance scale",
+    "width": "Width",
+    "height": "Height",
+    "num_images_per_prompt": "Images per prompt",
+    "seed": "Seed",
+    "device": "Device",
+    "gpu_memory_mode": "GPU memory mode",
+}
+
 
 @pytest.mark.parametrize("model_cls", VARIANTS)
 def test_schema_lists_the_fields_in_order(model_cls):
@@ -74,6 +85,16 @@ def test_placeholders_follow_the_model_card(model_cls):
 
     for name, value in DEFAULTS[model_cls].items():
         assert defaults[name] == value
+
+
+@pytest.mark.parametrize("model_cls", VARIANTS)
+def test_form_labels_keep_the_aliases(model_cls):
+    properties = model_cls.get_schema()["properties"]
+
+    assert {name: prop["title"].en for name, prop in properties.items()} == LABELS
+    for name, prop in properties.items():
+        title = prop["title"]
+        assert all([title.es, title.pt, title.de, title.zh]), name
 
 
 class DeviceOnly(BaseSchema):
