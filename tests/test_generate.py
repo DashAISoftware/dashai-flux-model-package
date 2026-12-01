@@ -1,6 +1,7 @@
 import diffusers
 import pytest
 import torch
+from pydantic import ValidationError
 
 from DashAI.back.core.schema_fields.utils import schema_placeholder_defaults
 
@@ -115,7 +116,7 @@ def test_invalid_parameters_fail_before_loading(components_root, fake_credential
     params = schema_placeholder_defaults(Flux1Dev)
     params["width"] = 1000
 
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         Flux1Dev(**params)
 
     assert loaded == []
