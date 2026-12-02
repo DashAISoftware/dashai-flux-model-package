@@ -40,7 +40,7 @@ def steps_field(default: int):
         alias=MultilingualString(
             en="Inference steps",
             es="Pasos de inferencia",
-            pt="Passos de inferência",
+            pt="Etapas de inferência",
             de="Inferenzschritte",
             zh="推理步数",
         ),
@@ -57,7 +57,7 @@ def guidance_field(default: float):
             es="Escala de guía",
             pt="Escala de orientação",
             de="Führungsskala",
-            zh="引导比例",
+            zh="引导缩放值",
         ),
     )
 
