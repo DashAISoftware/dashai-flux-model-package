@@ -1,155 +1,249 @@
-from typing import Optional
-import torch
-from diffusers import DiffusionPipeline
-from huggingface_hub import login
+from typing import Any, List, Optional
 
+from kink import di
+
+from DashAI.back.converters.hugging_face.pretrained_tool import (
+    device_field,
+    torch_device,
+)
 from DashAI.back.core.schema_fields import (
-    enum_field,
     float_field,
     int_field,
     schema_field,
-    string_field,
 )
 from DashAI.back.core.schema_fields.base_schema import BaseSchema
+from DashAI.back.core.utils import MultilingualString
+from DashAI.back.dependencies.downloads.downloadable import (
+    HFDownloadableMixin,
+    HFPretrainedDownloadMixin,
+    ProgressReporter,
+)
+from DashAI.back.models.hugging_face.diffusion_memory import (
+    GpuMemoryModeField,
+    place_pipeline,
+)
 from DashAI.back.models.text_to_image_generation_model import (
     TextToImageGenerationTaskModel,
 )
-from DashAI.back.models.utils import DEVICE_ENUM, DEVICE_PLACEHOLDER, DEVICE_TO_IDX
+
+WIDTH = MultilingualString(en="Width", es="Ancho", pt="Largura", de="Breite", zh="宽度")
+HEIGHT = MultilingualString(en="Height", es="Altura", pt="Altura", de="Höhe", zh="高度")
 
 
-class FluxV1Schema(BaseSchema):
-    """Schema for Flux v1 model."""
-
-    model_name: schema_field(
-        enum_field(
-            enum=[
-                "black-forest-labs/FLUX.1-dev",
-                "black-forest-labs/FLUX.1-schnell",
-            ]
-        ),
-        placeholder="black-forest-labs/FLUX.1-dev",
-        description="The specific Stable Diffusion model version to use.",
-    )  # type: ignore
-
-    huggingface_key: schema_field(
-        string_field(),
-        placeholder="",
-        description="Hugging Face API key for private models.",
-    )  # type: ignore
-
-    negative_prompt: Optional[schema_field(
-        string_field(),
-        placeholder="",
-        description="Text prompt for elements to avoid in the image.",
-    )]  # type: ignore
-
-    num_inference_steps: schema_field(
-        int_field(ge=1),
-        placeholder=15,
+def steps_field(default: int):
+    return schema_field(
+        int_field(ge=1, le=100),
+        placeholder=default,
         description=(
-            "Number of denoising steps. Higher usually leads to better quality but "
-            "slower inference."
+            "Number of denoising steps. More steps refine the image but take longer."
         ),
-    )  # type: ignore
-
-    guidance_scale: schema_field(
-        float_field(ge=0.0),
-        placeholder=3.5,
-        description=(
-            "How strongly the model follows the prompt. Higher = closer to prompt, "
-            "but may reduce image quality."
+        alias=MultilingualString(
+            en="Inference steps",
+            es="Pasos de inferencia",
+            pt="Etapas de inferência",
+            de="Inferenzschritte",
+            zh="推理步数",
         ),
-    )  # type: ignore
+    )
 
-    device: schema_field(
-        enum_field(enum=DEVICE_ENUM),
-        placeholder=DEVICE_PLACEHOLDER,
-        description="Device for generation. Use GPU if available.",
-    )  # type: ignore
 
-    seed: schema_field(
+def guidance_field(default: float):
+    return schema_field(
+        float_field(ge=0.0, le=20.0),
+        placeholder=default,
+        description="How strongly the image follows the prompt.",
+        alias=MultilingualString(
+            en="Guidance scale",
+            es="Escala de guía",
+            pt="Escala de orientação",
+            de="Führungsskala",
+            zh="引导缩放值",
+        ),
+    )
+
+
+def size_field(default: int, label: MultilingualString):
+    return schema_field(
+        int_field(ge=256, le=2048, multiple_of=16),
+        placeholder=default,
+        description=f"{label.en} of the generated image in pixels, a multiple of 16.",
+        alias=label,
+    )
+
+
+def images_field():
+    return schema_field(
+        int_field(ge=1, le=4),
+        placeholder=1,
+        description="Number of images generated for each prompt.",
+        alias=MultilingualString(
+            en="Images per prompt",
+            es="Imágenes por prompt",
+            pt="Imagens por prompt",
+            de="Bilder pro Prompt",
+            zh="每提示词图像数",
+        ),
+    )
+
+
+def seed_field():
+    return schema_field(
         int_field(),
         placeholder=-1,
         description=(
-            "Random seed for reproducibility. Use negative value for random seed."
+            "Seed for reproducible images. A negative value draws a new seed on "
+            "every run."
         ),
-    )  # type: ignore
-
-    width: schema_field(
-        int_field(ge=64, le=2048),
-        placeholder=512,
-        description="Width of the generated image. Must be a multiple of 8.",
-    )  # type: ignore
-
-    height: schema_field(
-        int_field(ge=64, le=2048),
-        placeholder=512,
-        description="Height of the generated image. Must be a multiple of 8.",
-    )  # type: ignore
-
-    num_images_per_prompt: schema_field(
-        int_field(ge=1),
-        placeholder=1,
-        description="Number of images to generate per prompt.",
-    )  # type: ignore
+        alias=MultilingualString(
+            en="Seed", es="Semilla", pt="Semente", de="Seed", zh="随机种子"
+        ),
+    )
 
 
-class FluxV1Model(TextToImageGenerationTaskModel):
-    """Wrapper model for flux.1-dev and flux.1-schnell models from Black Forest Labs."""
+class Flux1DevSchema(BaseSchema):
+    """Parameters of FLUX.1 [dev] with the defaults of its model card."""
 
-    SCHEMA = FluxV1Schema
+    num_inference_steps: steps_field(50)
+    guidance_scale: guidance_field(3.5)
+    width: size_field(1024, WIDTH)
+    height: size_field(1024, HEIGHT)
+    num_images_per_prompt: images_field()
+    seed: seed_field()
+    device: device_field()
+    gpu_memory_mode: GpuMemoryModeField = "auto"
 
-    def __init__(self, **kwargs):
-        """Initialize the model."""
+
+class Flux1SchnellSchema(BaseSchema):
+    """Parameters of FLUX.1 [schnell] with the defaults of its model card."""
+
+    num_inference_steps: steps_field(4)
+    guidance_scale: guidance_field(0.0)
+    width: size_field(1024, WIDTH)
+    height: size_field(1024, HEIGHT)
+    num_images_per_prompt: images_field()
+    seed: seed_field()
+    device: device_field()
+    gpu_memory_mode: GpuMemoryModeField = "auto"
+
+
+class Flux1GenerationModel(HFPretrainedDownloadMixin, TextToImageGenerationTaskModel):
+    """Shared FLUX.1 text to image logic; each subclass fixes one checkpoint."""
+
+    REQUIRED_CREDENTIALS = ["HuggingFaceCredential"]
+    HF_IGNORE_PATTERNS = [
+        *HFDownloadableMixin.HF_IGNORE_PATTERNS,
+        "flux1-*.safetensors",
+        "ae.safetensors",
+        "*.jpg",
+        "*.jpeg",
+    ]
+    MAX_SEQUENCE_LENGTH: int = 512
+
+    @classmethod
+    def apply_credentials(cls) -> None:
+        """Push every required credential into its SDK."""
+        registry = di["component_registry"]
+        for name in cls.REQUIRED_CREDENTIALS:
+            registry[name]["class"]().apply()
+
+    @classmethod
+    def download(cls, report: Optional[ProgressReporter] = None) -> None:
+        """Apply the Hugging Face credential, then download the checkpoint.
+
+        Parameters
+        ----------
+        report : ProgressReporter, optional
+            Progress callback forwarded to the mixin.
+        """
+        cls.apply_credentials()
+        super().download(report)
+
+    def __init__(self, **kwargs: Any) -> None:
+        """Load the pipeline from the component folder or the Hub.
+
+        Parameters
+        ----------
+        **kwargs
+            Values validated against the variant schema.
+        """
+        import torch
+        from diffusers import FluxPipeline
+
         kwargs = self.validate_and_transform(kwargs)
-        use_gpu = DEVICE_TO_IDX.get(kwargs.get("device")) >= 0
-        self.device = (
-            f"cuda:{DEVICE_TO_IDX.get(kwargs.get('device'))}" if use_gpu else "cpu"
+        self.device = torch_device(kwargs["device"])
+        source = self._pretrained_source(None)
+        if source == self.MODEL_NAME:
+            self.apply_credentials()
+        pipeline = FluxPipeline.from_pretrained(
+            source,
+            torch_dtype=torch.bfloat16 if self.device != "cpu" else torch.float32,
         )
-        self.model_name = kwargs.get("model_name", "black-forest-labs/FLUX.1-dev")
-        self.huggingface_key = kwargs.get("huggingface_key")
+        self.pipeline = place_pipeline(pipeline, self.device, kwargs["gpu_memory_mode"])
+        self.num_inference_steps = kwargs["num_inference_steps"]
+        self.guidance_scale = kwargs["guidance_scale"]
+        self.width = kwargs["width"]
+        self.height = kwargs["height"]
+        self.num_images_per_prompt = kwargs["num_images_per_prompt"]
+        self.seed = kwargs["seed"]
 
-        if self.huggingface_key:
-            try:
-                login(token=self.huggingface_key)
-            except Exception as e:
-                raise ValueError(
-                    "Failed to login to Hugging Face. Please check your API key."
-                ) from e
+    def generate(self, input: str) -> List[Any]:
+        """Generate images for a prompt.
 
-        try:
-            self.model = DiffusionPipeline.from_pretrained(
-                self.model_name,
-            ).to(self.device)
-        except Exception as e:
-            raise ValueError(f"Failed to load model {self.model_name}. {e}") from e
+        Parameters
+        ----------
+        input : str
+            Text prompt.
 
-        self.negative_prompt = kwargs.get("negative_prompt")
-        self.num_inference_steps = kwargs.get("num_inference_steps")
-        self.guidance_scale = kwargs.get("guidance_scale")
-        self.seed = kwargs.get("seed")
-        self.width = kwargs.get("width")
-        self.height = kwargs.get("height")
-        self.num_images_per_prompt = kwargs.get("num_images_per_prompt")
+        Returns
+        -------
+        List[Any]
+            Generated PIL images.
+        """
+        import torch
 
-    def generate(self, input):
         generator = None
-        if self.seed is not None and self.seed > 0:
-            generator = torch.Generator(device=self.device).manual_seed(self.seed)
-
-        # Base parameters for all models
-        params = {
-            "prompt": input,
-            "negative_prompt": self.negative_prompt,
-            "num_inference_steps": self.num_inference_steps,
-            "guidance_scale": self.guidance_scale,
-            "width": self.width,
-            "height": self.height,
-            "generator": generator,
-            "num_images_per_prompt": self.num_images_per_prompt,
-        }
-
-        # Generate images
-        output = self.model(**params)
-
+        if self.seed >= 0:
+            generator = torch.Generator(device="cpu").manual_seed(self.seed)
+        output = self.pipeline(
+            prompt=input,
+            num_inference_steps=self.num_inference_steps,
+            guidance_scale=self.guidance_scale,
+            width=self.width,
+            height=self.height,
+            num_images_per_prompt=self.num_images_per_prompt,
+            max_sequence_length=self.MAX_SEQUENCE_LENGTH,
+            generator=generator,
+        )
         return output.images
+
+
+class Flux1Dev(Flux1GenerationModel):
+    """FLUX.1 [dev] checkpoint from Black Forest Labs."""
+
+    SCHEMA = Flux1DevSchema
+    MODEL_NAME: str = "black-forest-labs/FLUX.1-dev"
+    DOWNLOAD_SIZE_BYTES: int = 33746408518
+    DISPLAY_NAME: str = "FLUX.1 [dev]"
+    DESCRIPTION: str = (
+        "FLUX.1 [dev] by Black Forest Labs, a 12B rectified flow transformer "
+        "distilled for guidance, for high quality text to image generation. "
+        "Gated on Hugging Face: accept the license on the model page and add a "
+        "HuggingFace credential before downloading. Non commercial license. "
+        "Download of about 33.7 GB."
+    )
+
+
+class Flux1Schnell(Flux1GenerationModel):
+    """FLUX.1 [schnell] checkpoint from Black Forest Labs."""
+
+    SCHEMA = Flux1SchnellSchema
+    MODEL_NAME: str = "black-forest-labs/FLUX.1-schnell"
+    DOWNLOAD_SIZE_BYTES: int = 33725928647
+    MAX_SEQUENCE_LENGTH: int = 256
+    DISPLAY_NAME: str = "FLUX.1 [schnell]"
+    DESCRIPTION: str = (
+        "FLUX.1 [schnell] by Black Forest Labs, a 12B rectified flow transformer "
+        "distilled to generate images in 1 to 4 steps. Gated on Hugging Face: "
+        "accept the terms on the model page and add a HuggingFace credential "
+        "before downloading. Apache 2.0 license. Download of about 33.7 GB."
+    )
